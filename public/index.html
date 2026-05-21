@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Git Sync Dashboard</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0f1117;
+      --surface: #1a1d27;
+      --border: #2a2d3a;
+      --text: #e2e8f0;
+      --muted: #64748b;
+      --updated: #22c55e;
+      --merged: #3b82f6;
+      --mergedpush: #06b6d4;
+      --unchanged: #475569;
+      --skipped: #f59e0b;
+      --conflict: #ef4444;
+      --todefault: #a855f7;
+      --unreachable: #ec4899;
+      --error: #ef4444;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 2rem;
+    }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 2rem;
+    }
+
+    h1 { font-size: 1.25rem; font-weight: 600; letter-spacing: -0.02em; }
+    .run-at { font-size: 0.8rem; color: var(--muted); margin-top: 0.25rem; }
+
+    .refresh-btn {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 0.4rem 1rem;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.85rem;
+      transition: border-color 0.15s;
+    }
+    .refresh-btn:hover { border-color: var(--muted); }
+
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+      gap: 0.75rem;
+      margin-bottom: 2rem;
+    }
+
+    .summary-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem;
+      text-align: center;
+    }
+    .summary-card .count { font-size: 1.75rem; font-weight: 700; line-height: 1; }
+    .summary-card .label { font-size: 0.7rem; color: var(--muted); margin-top: 0.4rem; text-transform: uppercase; letter-spacing: 0.05em; }
+    .summary-card.conflict { border-color: var(--conflict); }
+    .summary-card.skipped  { border-color: var(--skipped); }
+    .summary-card.updated  { border-color: var(--updated); }
+    .summary-card.merged   { border-color: var(--merged); }
+
+    .section { margin-bottom: 1.5rem; }
+    .section-title {
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin-bottom: 0.5rem;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    .section-title::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+
+    .repo-list { display: flex; flex-direction: column; gap: 0.25rem; }
+
+    .repo-row {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.5rem 0.75rem;
+      font-size: 0.85rem;
+    }
+
+    .badge {
+      font-size: 0.65rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      padding: 0.15rem 0.5rem;
+      border-radius: 4px;
+      min-width: 80px;
+      text-align: center;
+      flex-shrink: 0;
+    }
+    .badge.UPDATED      { background: color-mix(in srgb, var(--updated) 15%, transparent); color: var(--updated); }
+    .badge.MERGED       { background: color-mix(in srgb, var(--merged) 15%, transparent);  color: var(--merged); }
+    .badge.MERGED-PUSH  { background: color-mix(in srgb, var(--mergedpush) 15%, transparent); color: var(--mergedpush); min-width: 92px; }
+    .badge.UNCHANGED    { background: color-mix(in srgb, var(--unchanged) 20%, transparent); color: var(--unchanged); }
+    .badge.SKIPPED      { background: color-mix(in srgb, var(--skipped) 15%, transparent); color: var(--skipped); }
+    .badge.CONFLICT     { background: color-mix(in srgb, var(--conflict) 15%, transparent); color: var(--conflict); }
+    .badge.TO-DEFAULT   { background: color-mix(in srgb, var(--todefault) 15%, transparent); color: var(--todefault); }
+    .badge.UNREACHABLE  { background: color-mix(in srgb, var(--unreachable) 15%, transparent); color: var(--unreachable); }
+    .badge.ERROR        { background: color-mix(in srgb, var(--error) 15%, transparent); color: var(--error); }
+
+    .repo-details { color: var(--muted); font-family: 'SF Mono', 'Fira Code', monospace; font-size: 0.8rem; }
+    .repo-name { color: var(--text); font-weight: 500; }
+
+    .error-state {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 2rem;
+      text-align: center;
+      color: var(--muted);
+    }
+
+    .history-runs { display: flex; flex-direction: column; gap: 0.5rem; }
+
+    details.run-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      overflow: hidden;
+    }
+    details.run-card[open] { border-color: var(--muted); }
+
+    details.run-card > summary {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      padding: 0.6rem 0.85rem;
+      cursor: pointer;
+      list-style: none;
+      user-select: none;
+    }
+    details.run-card > summary::-webkit-details-marker { display: none; }
+    details.run-card > summary::before {
+      content: '▸';
+      color: var(--muted);
+      font-size: 0.7rem;
+      transition: transform 0.15s;
+    }
+    details.run-card[open] > summary::before { transform: rotate(90deg); }
+
+    .run-date { font-size: 0.85rem; font-weight: 500; flex-shrink: 0; min-width: 11rem; }
+    .run-total { font-size: 0.75rem; color: var(--muted); margin-left: auto; flex-shrink: 0; }
+    .run-counts { display: flex; gap: 0.35rem; flex-wrap: wrap; }
+    .count-chip {
+      font-size: 0.65rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      padding: 0.1rem 0.45rem;
+      border-radius: 4px;
+    }
+
+    .run-body { padding: 0.5rem 0.85rem 0.85rem; border-top: 1px solid var(--border); }
+    .run-body .section { margin-bottom: 0.75rem; }
+    .run-body .section:last-child { margin-bottom: 0; }
+    .run-body .section-title { font-size: 0.65rem; margin-bottom: 0.35rem; }
+
+    footer {
+      margin-top: 2rem;
+      text-align: center;
+      font-size: 0.75rem;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Git Sync Dashboard</h1>
+      <div class="run-at" id="run-at">Loading...</div>
+    </div>
+    <button class="refresh-btn" onclick="load()">Refresh</button>
+  </header>
+
+  <div class="summary-grid" id="summary"></div>
+  <div id="content"></div>
+  <div id="history"></div>
+
+  <footer id="footer"></footer>
+
+  <script>
+    const STATUS_ORDER = [
+      'CONFLICT', 'UNREACHABLE', 'ERROR', 'SKIPPED',
+      'UPDATED', 'MERGED+PUSH', 'MERGED', 'TO-DEFAULT', 'UNCHANGED'
+    ];
+    const STATUS_LABELS = {
+      CONFLICT: 'Conflicts', SKIPPED: 'Skipped', UPDATED: 'Updated',
+      MERGED: 'Merged', 'MERGED+PUSH': 'Merged + Pushed',
+      UNCHANGED: 'Unchanged', 'TO-DEFAULT': 'To Default',
+      UNREACHABLE: 'Unreachable', ERROR: 'Errors'
+    };
+
+    function cssClass(status) {
+      return status.replace(/\+/g, '-');
+    }
+
+    function groupRepos(repos) {
+      const grouped = {};
+      for (const r of repos) {
+        if (!grouped[r.status]) grouped[r.status] = [];
+        grouped[r.status].push(r);
+      }
+      return grouped;
+    }
+
+    function renderRepoSections(repos) {
+      const grouped = groupRepos(repos);
+      return STATUS_ORDER
+        .filter(s => grouped[s] && grouped[s].length > 0)
+        .map(s => {
+          const klass = cssClass(s);
+          const rows = grouped[s].map(r => {
+            const [name, ...rest] = r.details.split(' ');
+            return `<div class="repo-row">
+              <span class="badge ${klass}">${s}</span>
+              <span class="repo-name">${name}</span>
+              <span class="repo-details">${rest.join(' ')}</span>
+            </div>`;
+          }).join('');
+          return `<div class="section">
+            <div class="section-title">${STATUS_LABELS[s] || s} (${grouped[s].length})</div>
+            <div class="repo-list">${rows}</div>
+          </div>`;
+        }).join('');
+    }
+
+    let currentRunAt = null;
+
+    async function loadCurrent() {
+      const res = await fetch('/api/status');
+      const data = await res.json();
+
+      if (data.error) {
+        currentRunAt = null;
+        document.getElementById('run-at').textContent = '';
+        document.getElementById('summary').innerHTML = '';
+        document.getElementById('content').innerHTML =
+          `<div class="error-state">${data.error}</div>`;
+        document.getElementById('footer').textContent = '';
+        return;
+      }
+
+      currentRunAt = data.runAt;
+
+      document.getElementById('run-at').textContent = `Last sync: ${data.runAt}`;
+
+      const counts = {};
+      for (const s of STATUS_ORDER) counts[s] = 0;
+      for (const r of data.repos) counts[r.status] = (counts[r.status] || 0) + 1;
+
+      const showInSummary = ['CONFLICT', 'SKIPPED', 'UPDATED', 'MERGED'];
+      document.getElementById('summary').innerHTML = showInSummary
+        .map(s => `
+          <div class="summary-card ${s.toLowerCase()}">
+            <div class="count" style="color: var(--${s.toLowerCase()})">${counts[s] || 0}</div>
+            <div class="label">${STATUS_LABELS[s]}</div>
+          </div>`).join('');
+
+      document.getElementById('content').innerHTML = renderRepoSections(data.repos);
+      document.getElementById('footer').textContent = `${data.total} repos processed`;
+    }
+
+    function dayLabel(runAt) {
+      // runAt looks like "2026-05-21 15:39:59"
+      const datePart = (runAt || '').split(' ')[0];
+      if (!datePart) return runAt;
+      const today = new Date();
+      const yyyy = today.getFullYear();
+      const mm = String(today.getMonth() + 1).padStart(2, '0');
+      const dd = String(today.getDate()).padStart(2, '0');
+      const todayStr = `${yyyy}-${mm}-${dd}`;
+      const yesterday = new Date(today.getTime() - 86400000);
+      const yy = yesterday.getFullYear();
+      const ym = String(yesterday.getMonth() + 1).padStart(2, '0');
+      const yd = String(yesterday.getDate()).padStart(2, '0');
+      const yStr = `${yy}-${ym}-${yd}`;
+      if (datePart === todayStr) return `Today · ${runAt.split(' ')[1] || ''}`;
+      if (datePart === yStr)     return `Yesterday · ${runAt.split(' ')[1] || ''}`;
+      return runAt;
+    }
+
+    async function loadHistory() {
+      const res = await fetch('/api/history');
+      const data = await res.json();
+      const allRuns = data.runs || [];
+      // The latest run is already shown as the top snapshot — skip it here
+      // so the History section only contains earlier runs.
+      const runs = currentRunAt
+        ? allRuns.filter(r => r.runAt !== currentRunAt)
+        : allRuns;
+
+      if (runs.length === 0) {
+        document.getElementById('history').innerHTML = '';
+        return;
+      }
+
+      const cards = runs.map(run => {
+        const counts = groupRepos(run.repos);
+        const chips = STATUS_ORDER
+          .filter(s => counts[s] && counts[s].length > 0)
+          .map(s => {
+            const klass = cssClass(s);
+            return `<span class="count-chip badge ${klass}">${s} ${counts[s].length}</span>`;
+          }).join('');
+        return `<details class="run-card">
+          <summary>
+            <span class="run-date">${dayLabel(run.runAt)}</span>
+            <span class="run-counts">${chips}</span>
+            <span class="run-total">${run.total} repos</span>
+          </summary>
+          <div class="run-body">${renderRepoSections(run.repos)}</div>
+        </details>`;
+      }).join('');
+
+      document.getElementById('history').innerHTML = `
+        <div class="section">
+          <div class="section-title">History · last 7 days (${runs.length} earlier run${runs.length === 1 ? '' : 's'})</div>
+          <div class="history-runs">${cards}</div>
+        </div>`;
+    }
+
+    async function load() {
+      await loadCurrent();
+      await loadHistory();
+    }
+
+    load();
+  </script>
+</body>
+</html>

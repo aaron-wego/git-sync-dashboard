@@ -1,0 +1,8 @@
+services:
+  git-sync-dashboard:
+    build: .
+    ports:
+      - "127.0.0.1:3333:3333"
+    volumes:
+      - ~/.claude/skills/git-sync:/app/data:ro
+    restart: unless-stopped
