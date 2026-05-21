@@ -2,11 +2,12 @@
 
 A small web dashboard that visualizes the results of a daily `git-sync` job: which of your local repos are up to date, which were merged, which had conflicts, which were skipped due to uncommitted changes.
 
-The repo ships three things in one bundle:
+The repo ships two things:
 
-1. **`skill/`** — the `git-sync.sh` script that walks your workspaces, pulls `master`/`main`, and merges it into feature branches.
-2. **`launchd/`** — a macOS LaunchAgent template that runs the script daily at 8:00 AM.
-3. **The dashboard itself** — an Express app served via Docker on `http://localhost:3333`, reading the script's log files.
+1. **`launchd/`** — a macOS LaunchAgent template that runs the `git-sync` skill daily at 8:00 AM.
+2. **The dashboard itself** — an Express app served via Docker on `http://localhost:3333`, reading the skill's log files.
+
+The `git-sync` skill it depends on lives in a **separate** repository — see [Prerequisite](#prerequisite) below.
 
 ## What it shows
 
@@ -26,20 +27,31 @@ Status legend:
 | `TO-DEFAULT` | was on a `staging` branch, switched to `master`/`main` |
 | `UNREACHABLE` | workspace path missing or unreadable (often a macOS Full Disk Access issue) |
 
+## Prerequisite
+
+This dashboard reads the log files produced by the `git-sync` skill. Install that first so the script lives at `~/.claude/skills/git-sync/git-sync.sh`:
+
+> Skill source: **`<REPLACE-WITH-SKILL-REPO-URL>`**
+
+Once the skill is in place, run a sync at least once so the log files exist:
+
+```bash
+bash ~/.claude/skills/git-sync/git-sync.sh
+```
+
 ## Quick start (macOS)
 
 ```bash
-git clone https://github.com/<your-account>/git-sync-dashboard.git
+git clone https://github.com/aaron-wego/git-sync-dashboard.git
 cd git-sync-dashboard
 ./install.sh
 ```
 
 `install.sh` will:
 
-1. Copy `skill/git-sync.sh` and `skill/SKILL.md` to `~/.claude/skills/git-sync/`.
-2. Seed `~/.claude/skills/git-sync/workspaces.txt` from the example (existing files are left alone).
-3. Render the LaunchAgent plist with your `$HOME` and `launchctl load` it.
-4. Run `docker compose up -d --build` for the dashboard.
+1. Verify the skill is installed at `~/.claude/skills/git-sync/git-sync.sh` (fails fast otherwise).
+2. Render the LaunchAgent plist with your `$HOME` and `launchctl load` it.
+3. Run `docker compose up -d --build` for the dashboard.
 
 Then open **<http://localhost:3333>**.
 
@@ -83,10 +95,6 @@ Unloads and removes the LaunchAgent, and stops the dashboard container. Skill fi
 ├── Dockerfile                  # node:20-alpine + express
 ├── server.js                   # parses log files, serves /api/status + /api/history
 ├── public/index.html           # single-page dashboard UI
-├── skill/
-│   ├── git-sync.sh             # the sync script
-│   ├── SKILL.md                # Claude Code skill metadata
-│   └── workspaces.txt.example  # template for workspace paths
 ├── launchd/
 │   └── com.user.git-sync.plist.template  # __HOME__ substituted at install time
 ├── install.sh

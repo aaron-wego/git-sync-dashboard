@@ -1,8 +1,0 @@
-# git-sync workspaces
-# One absolute path per line. Lines starting with # are ignored.
-# ~ and $HOME are expanded.
-# Edit this file to match your local layout.
-
-~/go-workspace
-~/js-workspace
-~/IdeaProjects

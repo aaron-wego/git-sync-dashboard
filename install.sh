@@ -1,26 +1,24 @@
 #!/usr/bin/env bash
-# Install the git-sync skill, its daily LaunchAgent, and start the dashboard.
-# Idempotent — safe to re-run; existing files are overwritten only with confirmation.
+# Install the LaunchAgent that runs git-sync daily, then start the dashboard.
+#
+# Prerequisite: the git-sync skill must already be installed at
+#   ~/.claude/skills/git-sync/git-sync.sh
+# Get it from: <REPLACE-WITH-SKILL-REPO-URL>
 
 set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "$0")" && pwd)"
 SKILL_DIR="$HOME/.claude/skills/git-sync"
+SKILL_SCRIPT="$SKILL_DIR/git-sync.sh"
 LAUNCHD_DIR="$HOME/Library/LaunchAgents"
 PLIST_LABEL="com.user.git-sync"
 PLIST_PATH="$LAUNCHD_DIR/$PLIST_LABEL.plist"
 
-echo "==> Installing git-sync skill to $SKILL_DIR"
-mkdir -p "$SKILL_DIR"
-cp "$REPO_DIR/skill/git-sync.sh" "$SKILL_DIR/git-sync.sh"
-cp "$REPO_DIR/skill/SKILL.md"    "$SKILL_DIR/SKILL.md"
-chmod +x "$SKILL_DIR/git-sync.sh"
-
-if [ ! -f "$SKILL_DIR/workspaces.txt" ]; then
-  cp "$REPO_DIR/skill/workspaces.txt.example" "$SKILL_DIR/workspaces.txt"
-  echo "    Created $SKILL_DIR/workspaces.txt — edit it to list your workspace folders."
-else
-  echo "    Kept existing $SKILL_DIR/workspaces.txt (delete it to regenerate from template)."
+if [ ! -x "$SKILL_SCRIPT" ]; then
+  echo "ERROR: git-sync skill not found at $SKILL_SCRIPT" >&2
+  echo "       Install the skill first, then re-run this script." >&2
+  echo "       Skill source: <REPLACE-WITH-SKILL-REPO-URL>" >&2
+  exit 1
 fi
 
 echo "==> Installing LaunchAgent at $PLIST_PATH (runs daily at 8:00 AM)"
@@ -44,6 +42,6 @@ fi
 echo
 echo "Done."
 echo "  - Edit workspaces:    $SKILL_DIR/workspaces.txt"
-echo "  - Run sync manually:  bash $SKILL_DIR/git-sync.sh"
+echo "  - Run sync manually:  bash $SKILL_SCRIPT"
 echo "  - Dashboard:          http://localhost:3333"
 echo "  - Uninstall:          $REPO_DIR/uninstall.sh"
